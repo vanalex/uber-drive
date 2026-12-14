@@ -1,0 +1,62 @@
+name: uber-drive
+
+services:
+  # Durable store: riders, drivers, fares, rides, surge zones (PostGIS for geo queries)
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: uber-drive-postgres
+    environment:
+      POSTGRES_USER: demo
+      POSTGRES_PASSWORD: demo
+      POSTGRES_DB: uber_demo
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U demo -d uber_demo"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # Fast layer: driver locations (GEOADD/GEOSEARCH) and driver locks (SET NX EX)
+  redis:
+    image: redis:7
+    container_name: uber-drive-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  # PostgreSQL GUI: http://localhost:8080 (server postgres, user/pass demo, db uber_demo)
+  adminer:
+    image: adminer:latest
+    container_name: uber-drive-adminer
+    ports:
+      - "8080:8080"
+    environment:
+      ADMINER_DEFAULT_SERVER: postgres
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # Redis GUI: http://localhost:5540 (add database: host redis, port 6379)
+  redisinsight:
+    image: redis/redisinsight:latest
+    container_name: uber-drive-redisinsight
+    ports:
+      - "5540:5540"
+    depends_on:
+      redis:
+        condition: service_healthy
+
+volumes:
+  postgres_data:
+  redis_data:
